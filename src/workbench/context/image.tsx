@@ -10,6 +10,7 @@ interface Image {
   options: React.RefObject<ImageOptions>;
 
   setImage: (image: string | undefined) => void;
+  setImageFromFile: (file: File | undefined) => void;
   setComponentsDisabled: (v: boolean) => void;
   setBackgroundComponentsDisabled: (v: boolean) => void;
   setImageSize: (size: number) => void;
@@ -60,6 +61,25 @@ export function ImageProvider({ children }: { children: ReactNode }) {
     updateImage(next, options.current);
   };
 
+  const setImageFromFile = (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        console.error('Unable to read selected image as a data URL');
+        return;
+      }
+      setImage(reader.result);
+    };
+    reader.onerror = () => {
+      console.error('Unable to read selected image', reader.error);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const setBackgroundShape = (backgroundShape: ImageBackgroundShape) => {
     const next = {
       ...controlValues,
@@ -103,6 +123,7 @@ export function ImageProvider({ children }: { children: ReactNode }) {
         controlValues,
         options,
         setImage,
+        setImageFromFile,
         setComponentsDisabled,
         setBackgroundComponentsDisabled,
         setImageSize,

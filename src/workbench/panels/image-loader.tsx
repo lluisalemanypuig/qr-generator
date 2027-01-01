@@ -14,6 +14,7 @@ export function ImageLoaderPanel() {
     controlValues,
     options,
     setImage,
+    setImageFromFile,
     setImageSize,
     setBackgroundColor,
     setBackgroundBorderColor,
@@ -29,25 +30,6 @@ export function ImageLoaderPanel() {
     setImage(undefined);
   };
 
-  const onImageSelected = (file: File | undefined) => {
-    if (!file) {
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') {
-        console.error('Unable to read selected image as a data URL');
-        return;
-      }
-      setImage(reader.result);
-    };
-    reader.onerror = () => {
-      console.error('Unable to read selected image', reader.error);
-    };
-    reader.readAsDataURL(file);
-  };
-
   return (
     <>
       <VerticalSpace />
@@ -59,7 +41,7 @@ export function ImageLoaderPanel() {
             accept="image/*"
             hidden
             onChange={(event) => {
-              onImageSelected(event.target.files?.[0]);
+              setImageFromFile(event.target.files?.[0]);
               event.target.value = '';
             }}
             type="file"
