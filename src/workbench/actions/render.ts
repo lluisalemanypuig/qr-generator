@@ -1,10 +1,19 @@
 import { CanvasRef, QrMatrix, QrMatrixRef } from '@utils/types';
 import { getRoundEdgePrimitives } from '@workbench/actions/round-edges';
+import { getTriangleMeshPrimitives } from '@workbench/actions/triangle-mesh';
 import { AlignmentShape, PointShape } from '@workbench/enums/shapes';
 import { ColorAndShapeOptions } from '@workbench/options/color-shape';
 import { ImageControl, ImageOptions } from '@workbench/options/image';
 import { QualityOptions } from '@workbench/options/quality';
-import { Circle, FabricImage, FabricObject, Path, Polygon, Rect } from 'fabric';
+import {
+  Circle,
+  FabricImage,
+  FabricObject,
+  Path,
+  Point,
+  Polygon,
+  Rect,
+} from 'fabric';
 import qrcodegen from 'nayuki-qr-code-generator';
 import { RefObject, useRef } from 'react';
 
@@ -55,15 +64,6 @@ function createModule(
   switch (shape) {
     case 'Circle':
       return new Circle({ ...common, radius: size / 2 });
-    case 'Triangle mesh':
-      return new Polygon(
-        [
-          { x: 0, y: 0 },
-          { x: size, y: 0 },
-          { x: size / 2, y: size },
-        ],
-        common,
-      );
     default:
       return new Rect({ ...common, width: size, height: size });
   }
@@ -234,6 +234,56 @@ function createAlignmentCircleObjects(
   });
 }
 
+function createTriangleMeshFabricObjects(
+  matrix: QrMatrix,
+  outerX: number,
+  outerY: number,
+  outerSize: number,
+  drawAlignmentPatterns: boolean,
+  fill: string,
+  stroke: string,
+): FabricObject[] {
+  const common = {
+    fill,
+    stroke,
+    strokeWidth: 1,
+    selectable: false,
+    evented: false,
+    objectCaching: false,
+    originX: 'left' as const,
+    originY: 'top' as const,
+  };
+
+  return getTriangleMeshPrimitives(
+    matrix,
+    outerX,
+    outerY,
+    outerSize,
+    drawAlignmentPatterns,
+  ).map((primitive) => {
+    if (primitive.type === 'rectangle') {
+      return new Rect({
+        ...common,
+        left: primitive.x,
+        top: primitive.y,
+        width: primitive.width,
+        height: primitive.height,
+      });
+    }
+
+    const triangle = new Polygon(
+      primitive.points.map(([x, y]) => ({ x, y })),
+      common,
+    );
+    triangle.setPositionByOrigin(
+      new Point(primitive.x, primitive.y),
+      'left',
+      'top',
+    );
+    return triangle;
+  });
+}
+
 export function createQrObjects(
   matrix: QrMatrix,
   canvas: NonNullable<CanvasRef['current']>,
@@ -254,7 +304,11 @@ export function createQrObjects(
       const left = leftOffset + x * cellSize;
       const top = topOffset + y * cellSize;
 
-      if (shape === 'Round edge' || shape === 'Round edges') {
+      if (
+        shape === 'Round edge' ||
+        shape === 'Round edges' ||
+        shape === 'Triangle mesh'
+      ) {
         return;
       }
 
@@ -301,9 +355,33 @@ export function createQrObjects(
         options.borderColor.id,
       ),
     );
+  } else if (options.alignmentShape === 'Triangle mesh') {
+    objects.push(
+      ...createTriangleMeshFabricObjects(
+        matrix,
+        leftOffset,
+        topOffset,
+        size * cellSize,
+        true,
+        options.fillColor.id,
+        options.borderColor.id,
+      ),
+    );
   }
 
-  if (options.pointShape === 'Round edges') {
+  if (options.pointShape === 'Triangle mesh') {
+    objects.push(
+      ...createTriangleMeshFabricObjects(
+        matrix,
+        leftOffset,
+        topOffset,
+        size * cellSize,
+        false,
+        options.fillColor.id,
+        options.borderColor.id,
+      ),
+    );
+  } else if (options.pointShape === 'Round edges') {
     objects.push(
       ...createRoundEdgeFabricObjects(
         matrix,
