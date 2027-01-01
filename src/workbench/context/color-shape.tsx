@@ -45,12 +45,12 @@ export function ColorAndShapeProvider({ children }: { children: ReactNode }) {
 
   const setPointShape = (pointShape: PointShape) => {
     options.current.pointShape = pointShape;
-    updatePointShape(pointShape);
+    updatePointShape(pointShape, options.current);
   };
 
   const setAlignmentShape = (alignmentShape: AlignmentShape) => {
     options.current.alignmentShape = alignmentShape;
-    updateAlignmentShape(alignmentShape);
+    updateAlignmentShape(alignmentShape, options.current);
   };
 
   const setTransparentBackground = (transparentBackground: boolean) => {

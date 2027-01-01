@@ -1,3 +1,3 @@
-export const ECC_VALUES = ['Low', 'Medium', 'High'] as const;
+export const ECC_VALUES = ['Low', 'Medium', 'Quartile', 'High'] as const;
 
 export type ECC = (typeof ECC_VALUES)[number];
