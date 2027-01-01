@@ -3,7 +3,8 @@ import { AlignmentShape, PointShape } from '@workbench/enums/shapes';
 import { ColorAndShapeOptions } from '@workbench/options/color-shape';
 import { ImageControl, ImageOptions } from '@workbench/options/image';
 import { QualityOptions } from '@workbench/options/quality';
-import { Circle, FabricImage, FabricObject, Polygon, Rect } from 'fabric';
+import { getRoundEdgePrimitives } from '@workbench/actions/round-edges';
+import { Circle, FabricImage, FabricObject, Path, Polygon, Rect } from 'fabric';
 import qrcodegen from 'nayuki-qr-code-generator';
 import { RefObject, useRef } from 'react';
 
@@ -24,39 +25,9 @@ export function encodeQrMatrix(
   );
 }
 
-function getAlignmentPatternCenters(version: number): number[] {
-  if (version === 1) {
-    return [];
-  }
-
-  const count = Math.floor(version / 7) + 2;
-  const step =
-    version === 32 ? 26 : Math.ceil((version * 4 + 4) / (count * 2 - 2)) * 2;
-  const centers = [6];
-  for (
-    let position = version * 4 + 10;
-    centers.length < count;
-    position -= step
-  ) {
-    centers.splice(1, 0, position);
-  }
-  return centers;
-}
-
-function isAlignmentModule(x: number, y: number, size: number): boolean {
-  const version = (size - 17) / 4;
-  const centers = getAlignmentPatternCenters(version);
-  return centers.some((centerX, xIndex) =>
-    centers.some((centerY, yIndex) => {
-      if (
-        (xIndex === 0 && yIndex === 0) ||
-        (xIndex === 0 && yIndex === centers.length - 1) ||
-        (xIndex === centers.length - 1 && yIndex === 0)
-      ) {
-        return false;
-      }
-      return Math.abs(x - centerX) <= 2 && Math.abs(y - centerY) <= 2;
-    }),
+function isFinderPatternModule(x: number, y: number, size: number): boolean {
+  return (
+    (x <= 7 && y <= 7) || (x >= size - 7 && y <= 7) || (x <= 7 && y >= size - 7)
   );
 }
 
@@ -71,6 +42,8 @@ function createModule(
   const common = {
     left,
     top,
+    originX: 'left' as const,
+    originY: 'top' as const,
     fill,
     stroke,
     strokeWidth: size * 0.035,
@@ -82,9 +55,6 @@ function createModule(
   switch (shape) {
     case 'Circle':
       return new Circle({ ...common, radius: size / 2 });
-    case 'Round edges':
-    case 'Round edge':
-      return new Rect({ ...common, width: size, height: size, rx: size * 0.3 });
     case 'Triangle mesh':
       return new Polygon(
         [
@@ -97,6 +67,130 @@ function createModule(
     default:
       return new Rect({ ...common, width: size, height: size });
   }
+}
+
+type ModuleCorner = 'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft';
+
+function createQuarterPath(
+  left: number,
+  top: number,
+  size: number,
+  corner: ModuleCorner,
+  complementary: boolean,
+  fill: string,
+  stroke: string,
+): FabricObject {
+  const half = size / 2;
+  const geometry: Record<
+    ModuleCorner,
+    {
+      center: [number, number];
+      start: [number, number];
+      end: [number, number];
+      outer: [number, number];
+    }
+  > = {
+    topLeft: {
+      center: [half, half],
+      start: [0, half],
+      end: [half, 0],
+      outer: [0, 0],
+    },
+    topRight: {
+      center: [half, half],
+      start: [half, 0],
+      end: [size, half],
+      outer: [size, 0],
+    },
+    bottomRight: {
+      center: [half, half],
+      start: [size, half],
+      end: [half, size],
+      outer: [size, size],
+    },
+    bottomLeft: {
+      center: [half, half],
+      start: [half, size],
+      end: [0, half],
+      outer: [0, size],
+    },
+  };
+  const { center, start, end, outer } = geometry[corner];
+  const path = complementary
+    ? `M ${outer[0]} ${outer[1]} L ${start[0]} ${start[1]} A ${half} ${half} 0 0 1 ${end[0]} ${end[1]} Z`
+    : `M ${center[0]} ${center[1]} L ${start[0]} ${start[1]} A ${half} ${half} 0 0 1 ${end[0]} ${end[1]} Z`;
+  const pathLeft =
+    left + (corner === 'topRight' || corner === 'bottomRight' ? half : 0);
+  const pathTop =
+    top + (corner === 'bottomRight' || corner === 'bottomLeft' ? half : 0);
+
+  return new Path(path, {
+    left: pathLeft,
+    top: pathTop,
+    originX: 'left',
+    originY: 'top',
+    fill,
+    stroke,
+    strokeWidth: 1,
+    selectable: false,
+    evented: false,
+    objectCaching: false,
+  });
+}
+
+function createRoundEdgeFabricObjects(
+  matrix: QrMatrix,
+  outerX: number,
+  outerY: number,
+  outerSize: number,
+  drawAlignmentPatterns: boolean,
+  fill: string,
+  stroke: string,
+): FabricObject[] {
+  const corners: Record<0 | 90 | 180 | 270, ModuleCorner> = {
+    90: 'topLeft',
+    0: 'topRight',
+    270: 'bottomRight',
+    180: 'bottomLeft',
+  };
+  const common = {
+    fill,
+    stroke,
+    strokeWidth: 1,
+    selectable: false,
+    evented: false,
+    objectCaching: false,
+    originX: 'left' as const,
+    originY: 'top' as const,
+  };
+
+  return getRoundEdgePrimitives(
+    matrix,
+    outerX,
+    outerY,
+    outerSize,
+    drawAlignmentPatterns,
+  ).map((primitive) => {
+    if (primitive.type === 'rectangle') {
+      return new Rect({
+        ...common,
+        left: primitive.x,
+        top: primitive.y,
+        width: primitive.width,
+        height: primitive.height,
+      });
+    }
+
+    return createQuarterPath(
+      primitive.x,
+      primitive.y,
+      primitive.radius * 2,
+      corners[primitive.startAngle],
+      primitive.type === 'complementary-quarter-circle',
+      fill,
+      stroke,
+    );
+  });
 }
 
 export function createQrObjects(
@@ -112,23 +206,59 @@ export function createQrObjects(
 
   matrix.forEach((row, y) => {
     row.forEach((dark, x) => {
-      if (!dark) {
+      const isFinderPattern = isFinderPatternModule(x, y, size);
+      const shape = isFinderPattern
+        ? options.alignmentShape
+        : options.pointShape;
+      const left = leftOffset + x * cellSize;
+      const top = topOffset + y * cellSize;
+
+      if (shape === 'Round edge' || shape === 'Round edges') {
         return;
       }
 
-      const isAlignment = isAlignmentModule(x, y, size);
+      if (!dark) {
+        return;
+      }
       objects.push(
         createModule(
-          leftOffset + x * cellSize,
-          topOffset + y * cellSize,
+          left,
+          top,
           cellSize,
-          isAlignment ? options.alignmentShape : options.pointShape,
+          shape,
           options.fillColor.id,
           options.borderColor.id,
         ),
       );
     });
   });
+
+  if (options.pointShape === 'Round edges') {
+    objects.push(
+      ...createRoundEdgeFabricObjects(
+        matrix,
+        leftOffset,
+        topOffset,
+        size * cellSize,
+        false,
+        options.fillColor.id,
+        options.borderColor.id,
+      ),
+    );
+  }
+  if (options.alignmentShape === 'Round edge') {
+    objects.push(
+      ...createRoundEdgeFabricObjects(
+        matrix,
+        leftOffset,
+        topOffset,
+        size * cellSize,
+        true,
+        options.fillColor.id,
+        options.borderColor.id,
+      ),
+    );
+  }
 
   return objects;
 }
@@ -256,6 +386,8 @@ export function useUpdateImageObjects(
           ? new Circle({
               left: centerX - diameter / 2,
               top: centerY - diameter / 2,
+              originX: 'left',
+              originY: 'top',
               radius: diameter / 2,
               fill: options.backgroundColor.id,
               stroke: options.backgroundBorderColor.id,
@@ -266,6 +398,8 @@ export function useUpdateImageObjects(
           : new Rect({
               left: centerX - diameter / 2,
               top: centerY - diameter / 2,
+              originX: 'left',
+              originY: 'top',
               width: diameter,
               height: diameter,
               fill: options.backgroundColor.id,
@@ -305,6 +439,8 @@ export function useUpdateImageObjects(
         top: centerY - (sourceHeight * scale) / 2,
         scaleX: scale,
         scaleY: scale,
+        originX: 'left',
+        originY: 'top',
         selectable: false,
         evented: false,
       });
