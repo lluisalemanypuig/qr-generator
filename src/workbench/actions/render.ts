@@ -289,6 +289,18 @@ export function createQrObjects(
         options.borderColor.id,
       ),
     );
+  } else if (options.alignmentShape === 'Round edge') {
+    objects.push(
+      ...createRoundEdgeFabricObjects(
+        matrix,
+        leftOffset,
+        topOffset,
+        size * cellSize,
+        true,
+        options.fillColor.id,
+        options.borderColor.id,
+      ),
+    );
   }
 
   if (options.pointShape === 'Round edges') {
@@ -299,19 +311,6 @@ export function createQrObjects(
         topOffset,
         size * cellSize,
         false,
-        options.fillColor.id,
-        options.borderColor.id,
-      ),
-    );
-  }
-  if (options.alignmentShape === 'Round edge') {
-    objects.push(
-      ...createRoundEdgeFabricObjects(
-        matrix,
-        leftOffset,
-        topOffset,
-        size * cellSize,
-        true,
         options.fillColor.id,
         options.borderColor.id,
       ),
