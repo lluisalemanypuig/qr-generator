@@ -3,6 +3,7 @@ import { Color } from '@workbench/enums/colors';
 import { ImageBackgroundShape } from '@workbench/enums/shapes';
 import { ImageControl, ImageOptions } from '@workbench/options/image';
 import { createContext, ReactNode, useContext, useRef, useState } from 'react';
+import { useGeneratorPipelineContext } from './generator-pipeline';
 
 interface Image {
   controlValues: ImageControl;
@@ -21,6 +22,7 @@ interface Image {
 const ImageContext = createContext<Image | null>(null);
 
 export function ImageProvider({ children }: { children: ReactNode }) {
+  const { updateImage } = useGeneratorPipelineContext();
   const [controlValues, setControlValues] = useState<ImageControl>({
     componentsDisabled: true,
     backgroundComponentsDisabled: true,
@@ -29,39 +31,43 @@ export function ImageProvider({ children }: { children: ReactNode }) {
   });
 
   const setComponentsDisabled = (componentsDisabled: boolean) => {
-    setControlValues((previous) => ({
-      ...previous,
+    const next = {
+      ...controlValues,
       componentsDisabled,
-    }));
+    };
+    setControlValues(next);
+    updateImage(next, options.current);
   };
 
   const setBackgroundComponentsDisabled = (
     backgroundComponentsDisabled: boolean,
   ) => {
-    setControlValues((previous) => ({
-      ...previous,
+    const next = {
+      ...controlValues,
       backgroundComponentsDisabled,
-    }));
+    };
+    setControlValues(next);
+    updateImage(next, options.current);
   };
 
   const setImage = (image: string | undefined) => {
-    setControlValues((previous) => ({
-      ...previous,
+    const next = {
+      ...controlValues,
       image,
-    }));
+      componentsDisabled: image === undefined,
+    };
+    setControlValues(next);
+    updateImage(next, options.current);
   };
 
   const setBackgroundShape = (backgroundShape: ImageBackgroundShape) => {
-    setControlValues((previous) => ({
-      ...previous,
+    const next = {
+      ...controlValues,
       backgroundShape,
-    }));
-
-    if (backgroundShape === 'None') {
-      setBackgroundComponentsDisabled(true);
-    } else {
-      setBackgroundComponentsDisabled(false);
-    }
+      backgroundComponentsDisabled: backgroundShape === 'None',
+    };
+    setControlValues(next);
+    updateImage(next, options.current);
   };
 
   const options = useRef<ImageOptions>({
@@ -73,18 +79,22 @@ export function ImageProvider({ children }: { children: ReactNode }) {
 
   const setImageSize = (imageSize: number) => {
     options.current.imageSize = imageSize;
+    updateImage(controlValues, options.current);
   };
 
   const setBackgroundColor = (backgroundColor: Color) => {
     options.current.backgroundColor = backgroundColor;
+    updateImage(controlValues, options.current);
   };
 
   const setBackgroundBorderColor = (backgroundBorderColor: Color) => {
     options.current.backgroundBorderColor = backgroundBorderColor;
+    updateImage(controlValues, options.current);
   };
 
   const setBackgroundSize = (backgroundSize: number) => {
     options.current.backgroundSize = backgroundSize;
+    updateImage(controlValues, options.current);
   };
 
   return (
