@@ -1,12 +1,15 @@
 import { isNotDefined } from '@utils/defined';
-import { CanvasRef } from '@utils/types';
+import { CanvasRef, QrMatrixRef } from '@utils/types';
+import { replaceQrObjects } from '@workbench/actions/render';
 import { Color } from '@workbench/enums/colors';
 import { AlignmentShape, PointShape } from '@workbench/enums/shapes';
-import { Canvas } from 'fabric';
+import { ColorAndShapeOptions } from '@workbench/options/color-shape';
+import { FabricObject } from 'fabric';
+import { RefObject } from 'react';
 
 function assertCanvasDefined(
-  canvas: Canvas | null,
-): asserts canvas is NonNullable<Canvas> {
+  canvas: CanvasRef['current'],
+): asserts canvas is NonNullable<CanvasRef['current']> {
   if (isNotDefined(canvas)) {
     throw new Error('Canvas undefined');
   }
@@ -14,64 +17,89 @@ function assertCanvasDefined(
 
 export function useUpdateFillColor(
   canvasRef: CanvasRef,
+  objectsRef: RefObject<FabricObject[]>,
   refreshCanvas: () => void,
 ) {
-  return (c: Color) => {
+  return (color: Color) => {
     assertCanvasDefined(canvasRef.current);
-
-    canvasRef.current.getObjects().forEach((o) => {
-      o.set('fill', c.id);
-    });
+    objectsRef.current.forEach((object) => object.set('fill', color.id));
     refreshCanvas();
   };
 }
 
 export function useUpdateBorderColor(
   canvasRef: CanvasRef,
+  objectsRef: RefObject<FabricObject[]>,
   refreshCanvas: () => void,
 ) {
-  return (c: Color) => {
+  return (color: Color) => {
     assertCanvasDefined(canvasRef.current);
-
-    canvasRef.current.getObjects().forEach((o) => {
-      o.set('stroke', c.id);
-    });
+    objectsRef.current.forEach((object) => object.set('stroke', color.id));
     refreshCanvas();
+  };
+}
+
+function useUpdateShape<T extends PointShape | AlignmentShape>(
+  canvasRef: CanvasRef,
+  matrixRef: QrMatrixRef,
+  objectsRef: RefObject<FabricObject[]>,
+  imageObjectsRef: RefObject<FabricObject[]>,
+  refreshCanvas: () => void,
+) {
+  return (shape: T, options: ColorAndShapeOptions) => {
+    assertCanvasDefined(canvasRef.current);
+    if (matrixRef.current) {
+      replaceQrObjects(
+        canvasRef.current,
+        objectsRef,
+        matrixRef.current,
+        options,
+        imageObjectsRef,
+      );
+      refreshCanvas();
+    }
   };
 }
 
 export function useUpdatePointShape(
   canvasRef: CanvasRef,
+  matrixRef: QrMatrixRef,
+  objectsRef: RefObject<FabricObject[]>,
+  imageObjectsRef: RefObject<FabricObject[]>,
   refreshCanvas: () => void,
 ) {
-  return (s: PointShape) => {
-    assertCanvasDefined(canvasRef.current);
-
-    console.log(`   Point shape: ${s}`);
-    refreshCanvas();
-  };
+  return useUpdateShape<PointShape>(
+    canvasRef,
+    matrixRef,
+    objectsRef,
+    imageObjectsRef,
+    refreshCanvas,
+  );
 }
 
 export function useUpdateAlignmentShape(
   canvasRef: CanvasRef,
+  matrixRef: QrMatrixRef,
+  objectsRef: RefObject<FabricObject[]>,
+  imageObjectsRef: RefObject<FabricObject[]>,
   refreshCanvas: () => void,
 ) {
-  return (s: AlignmentShape) => {
-    assertCanvasDefined(canvasRef.current);
-
-    console.log(`   Alignment shape: ${s}`);
-    refreshCanvas();
-  };
+  return useUpdateShape<AlignmentShape>(
+    canvasRef,
+    matrixRef,
+    objectsRef,
+    imageObjectsRef,
+    refreshCanvas,
+  );
 }
 
 export function useUpdateBackgroundTransparency(
   canvasRef: CanvasRef,
   refreshCanvas: () => void,
 ) {
-  return (t: boolean) => {
+  return (transparent: boolean) => {
     assertCanvasDefined(canvasRef.current);
-
-    console.log(`   Transparency: ${t}`);
+    canvasRef.current.backgroundColor = transparent ? 'transparent' : '#ffffff';
     refreshCanvas();
   };
 }

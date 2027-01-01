@@ -6,13 +6,15 @@ import { ShapeSelect } from '@workbench/components/shape-select';
 import { VerticalSpace } from '@workbench/components/spaces';
 import { useImageContext } from '@workbench/context/image';
 import { ALL_IMAGE_BACKGROUND_SHAPES } from '@workbench/enums/shapes';
+import { useRef } from 'react';
 
 export function ImageLoaderPanel() {
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const {
     controlValues,
     options,
-    setImage: _setImage,
-    setComponentsDisabled,
+    setImage,
+    setImageFromFile,
     setImageSize,
     setBackgroundColor,
     setBackgroundBorderColor,
@@ -21,11 +23,11 @@ export function ImageLoaderPanel() {
   } = useImageContext();
 
   const loadImage = () => {
-    setComponentsDisabled(false);
+    fileInput.current?.click();
   };
 
   const removeImage = () => {
-    setComponentsDisabled(true);
+    setImage(undefined);
   };
 
   return (
@@ -34,6 +36,16 @@ export function ImageLoaderPanel() {
       <div className="horizontal col-1-3">
         <div className="vertical">
           <button onClick={loadImage}>Load image</button>
+          <input
+            ref={fileInput}
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              setImageFromFile(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+            type="file"
+          />
           <button
             onClick={removeImage}
             disabled={controlValues.componentsDisabled}

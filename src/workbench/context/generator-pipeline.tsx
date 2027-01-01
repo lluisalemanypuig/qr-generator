@@ -1,5 +1,5 @@
 import { isNotDefined } from '@utils/defined';
-import { CanvasRef } from '@utils/types';
+import { CanvasRef, QrMatrix, QrMatrixRef } from '@utils/types';
 import {
   useUpdateAlignmentShape,
   useUpdateBackgroundTransparency,
@@ -17,10 +17,21 @@ import { AlignmentShape, PointShape } from '@workbench/enums/shapes';
 import { ColorAndShapeOptions } from '@workbench/options/color-shape';
 import { ImageControl, ImageOptions } from '@workbench/options/image';
 import { QualityOptions } from '@workbench/options/quality';
-import { createContext, PropsWithChildren, useContext } from 'react';
+import { FabricObject } from 'fabric';
+import {
+  createContext,
+  PropsWithChildren,
+  RefObject,
+  useContext,
+  useRef,
+} from 'react';
+import { useUpdateImageObjects } from '../actions/render';
 
 interface GeneratorPipelineContextType {
   canvasRef: CanvasRef;
+  matrix: QrMatrixRef;
+  qrObjects: RefObject<FabricObject[]>;
+  imageObjects: RefObject<FabricObject[]>;
 
   generateQrFromText: (
     text: string,
@@ -29,13 +40,23 @@ interface GeneratorPipelineContextType {
     imageOptions: ImageOptions,
     quality: QualityOptions,
   ) => void;
+  regenerateQr: (
+    colorAndShape: ColorAndShapeOptions,
+    imageControl: ImageControl,
+    imageOptions: ImageOptions,
+    quality: QualityOptions,
+  ) => void;
+  updateImage: (control: ImageControl, options: ImageOptions) => void;
   refreshCanvas: () => void;
   downloadSvg: () => void;
 
   updateFillColor: (c: Color) => void;
   updateBorderColor: (c: Color) => void;
-  updatePointShape: (s: PointShape) => void;
-  updateAlignmentShape: (s: AlignmentShape) => void;
+  updatePointShape: (s: PointShape, options: ColorAndShapeOptions) => void;
+  updateAlignmentShape: (
+    s: AlignmentShape,
+    options: ColorAndShapeOptions,
+  ) => void;
   updateBackgroundTransparency: (t: boolean) => void;
 }
 
@@ -50,23 +71,95 @@ export function GeneratorPipelineProvider({
   children,
   canvasRef,
 }: GeneratorProviderProps) {
+  const matrix = useRef<QrMatrix | null>(null);
+  const qrObjects = useRef<FabricObject[]>([]);
+  const imageObjects = useRef<FabricObject[]>([]);
+  const currentText = useRef<string | null>(null);
   const refreshCanvas = useRefreshCanvas(canvasRef);
+  const updateImage = useUpdateImageObjects(
+    canvasRef,
+    imageObjects,
+    refreshCanvas,
+  );
+  const renderQrFromText = useGenerateCanvasFromtext(
+    canvasRef,
+    matrix,
+    qrObjects,
+    refreshCanvas,
+    updateImage,
+  );
+  const generateQrFromText = (
+    text: string,
+    colorAndShape: ColorAndShapeOptions,
+    imageControl: ImageControl,
+    imageOptions: ImageOptions,
+    quality: QualityOptions,
+  ) => {
+    renderQrFromText(text, colorAndShape, imageControl, imageOptions, quality);
+    currentText.current = text;
+  };
+  const regenerateQr = (
+    colorAndShape: ColorAndShapeOptions,
+    imageControl: ImageControl,
+    imageOptions: ImageOptions,
+    quality: QualityOptions,
+  ) => {
+    if (currentText.current !== null) {
+      renderQrFromText(
+        currentText.current,
+        colorAndShape,
+        imageControl,
+        imageOptions,
+        quality,
+      );
+    }
+  };
+  const updateFillColor = useUpdateFillColor(
+    canvasRef,
+    qrObjects,
+    refreshCanvas,
+  );
+  const updateBorderColor = useUpdateBorderColor(
+    canvasRef,
+    qrObjects,
+    refreshCanvas,
+  );
+  const updatePointShape = useUpdatePointShape(
+    canvasRef,
+    matrix,
+    qrObjects,
+    imageObjects,
+    refreshCanvas,
+  );
+  const updateAlignmentShape = useUpdateAlignmentShape(
+    canvasRef,
+    matrix,
+    qrObjects,
+    imageObjects,
+    refreshCanvas,
+  );
+  const updateBackgroundTransparency = useUpdateBackgroundTransparency(
+    canvasRef,
+    refreshCanvas,
+  );
 
   return (
     <GeneratorPipelineContext.Provider
       value={{
         canvasRef,
-        generateQrFromText: useGenerateCanvasFromtext(canvasRef, refreshCanvas),
-        refreshCanvas: refreshCanvas,
+        matrix,
+        qrObjects,
+        imageObjects,
+        generateQrFromText,
+        regenerateQr,
+        updateImage,
+        refreshCanvas,
         downloadSvg: useDownloadSvg(canvasRef),
-        updateFillColor: useUpdateFillColor(canvasRef, refreshCanvas),
-        updateBorderColor: useUpdateBorderColor(canvasRef, refreshCanvas),
-        updatePointShape: useUpdatePointShape(canvasRef, refreshCanvas),
-        updateAlignmentShape: useUpdateAlignmentShape(canvasRef, refreshCanvas),
-        updateBackgroundTransparency: useUpdateBackgroundTransparency(
-          canvasRef,
-          refreshCanvas,
-        ),
+        updateFillColor,
+        updateBorderColor,
+        updatePointShape,
+        updateAlignmentShape,
+        updateBackgroundTransparency,
       }}
     >
       {children}
