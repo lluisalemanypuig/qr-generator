@@ -1,9 +1,9 @@
 import { CanvasRef, QrMatrix, QrMatrixRef } from '@utils/types';
+import { getRoundEdgePrimitives } from '@workbench/actions/round-edges';
 import { AlignmentShape, PointShape } from '@workbench/enums/shapes';
 import { ColorAndShapeOptions } from '@workbench/options/color-shape';
 import { ImageControl, ImageOptions } from '@workbench/options/image';
 import { QualityOptions } from '@workbench/options/quality';
-import { getRoundEdgePrimitives } from '@workbench/actions/round-edges';
 import { Circle, FabricImage, FabricObject, Path, Polygon, Rect } from 'fabric';
 import qrcodegen from 'nayuki-qr-code-generator';
 import { RefObject, useRef } from 'react';
@@ -193,6 +193,47 @@ function createRoundEdgeFabricObjects(
   });
 }
 
+function createAlignmentCircleObjects(
+  matrixSize: number,
+  leftOffset: number,
+  topOffset: number,
+  cellSize: number,
+  fill: string,
+  stroke: string,
+): FabricObject[] {
+  const finderCenters: [number, number][] = [
+    [3, 3],
+    [matrixSize - 4, 3],
+    [3, matrixSize - 4],
+  ];
+
+  return finderCenters.flatMap(([x, y]) => {
+    const centerX = leftOffset + (x + 0.5) * cellSize;
+    const centerY = topOffset + (y + 0.5) * cellSize;
+
+    return [
+      { radius: 3.5 * cellSize, fill, stroke },
+      { radius: 2.5 * cellSize, fill: '#ffffff', stroke: '#ffffff' },
+      { radius: 1.5 * cellSize, fill, stroke },
+    ].map(
+      ({ radius, fill: circleFill, stroke: circleStroke }) =>
+        new Circle({
+          left: centerX - radius,
+          top: centerY - radius,
+          originX: 'left',
+          originY: 'top',
+          radius,
+          fill: circleFill,
+          stroke: circleStroke,
+          strokeWidth: 1,
+          selectable: false,
+          evented: false,
+          objectCaching: false,
+        }),
+    );
+  });
+}
+
 export function createQrObjects(
   matrix: QrMatrix,
   canvas: NonNullable<CanvasRef['current']>,
@@ -217,6 +258,10 @@ export function createQrObjects(
         return;
       }
 
+      if (isFinderPattern && shape === 'Circle') {
+        return;
+      }
+
       if (!dark) {
         return;
       }
@@ -232,6 +277,19 @@ export function createQrObjects(
       );
     });
   });
+
+  if (options.alignmentShape === 'Circle') {
+    objects.push(
+      ...createAlignmentCircleObjects(
+        size,
+        leftOffset,
+        topOffset,
+        cellSize,
+        options.fillColor.id,
+        options.borderColor.id,
+      ),
+    );
+  }
 
   if (options.pointShape === 'Round edges') {
     objects.push(
